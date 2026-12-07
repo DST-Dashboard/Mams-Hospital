@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, AlertTriangle, Droplet, Layers } from "lucide-react";
@@ -39,9 +39,12 @@ export function DashboardView() {
   const tz = useUi((s) => s.tz);
 
   // Kiosk redirect check (§20)
-  if (searchParams.get("kiosk") === "1") {
-    router.replace("/kiosk");
-  }
+  const isKiosk = searchParams.get("kiosk") === "1";
+  useEffect(() => {
+    if (isKiosk) {
+      router.replace("/kiosk");
+    }
+  }, [isKiosk, router]);
 
   const { data: dashboard, isLoading, mutate: refreshDashboard } = useDashboard();
   const { data: me } = useMe();

@@ -2,8 +2,25 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { HttpError } from "./auth/guard";
 
-export const ok = <T,>(data: T, init?: ResponseInit) => NextResponse.json(data, init);
-export const fail = (status: number, message: string, details?: unknown) => NextResponse.json({ error: message, details }, { status });
+const DEFAULT_NO_STORE = "private, no-store, no-cache, must-revalidate";
+
+function withPrivateNoStore(init?: ResponseInit): ResponseInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("cache-control")) {
+    headers.set("cache-control", DEFAULT_NO_STORE);
+  }
+  if (!headers.has("pragma")) {
+    headers.set("pragma", "no-cache");
+  }
+  if (!headers.has("vary")) {
+    headers.set("vary", "Cookie");
+  }
+  return { ...init, headers };
+}
+
+export const ok = <T,>(data: T, init?: ResponseInit) => NextResponse.json(data, withPrivateNoStore(init));
+export const fail = (status: number, message: string, details?: unknown) =>
+  NextResponse.json({ error: message, details }, withPrivateNoStore({ status }));
 
 /** Uniform error contract for every route: { error, details? } with the right status. */
 export function handle<A extends unknown[]>(fn: (...a: A) => Promise<Response>) {

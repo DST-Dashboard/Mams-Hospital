@@ -11,10 +11,28 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const isChunkError =
+    /ChunkLoadError|Loading chunk .* failed|Failed to fetch dynamically imported module/i.test(
+      error?.message ?? ""
+    );
+
   useEffect(() => {
-    // Audit failure
-    console.error("Global boundary caught error:", error);
-  }, [error]);
+    // Safe diagnostic log (never logs cookies, tokens, or secrets)
+    console.error("[ohtms] Global boundary caught error:", {
+      name: error?.name,
+      digest: error?.digest,
+      category: isChunkError ? "chunk-load-error" : "runtime-error",
+      path: typeof window !== "undefined" ? window.location.pathname : undefined,
+    });
+  }, [error, isChunkError]);
+
+  const handleRecover = () => {
+    if (isChunkError && typeof window !== "undefined") {
+      window.location.reload();
+      return;
+    }
+    reset();
+  };
 
   return (
     <main className="min-h-screen flex items-center justify-center p-6 bg-[var(--bg-page)]">
@@ -27,12 +45,13 @@ export default function GlobalError({
         </div>
 
         <h1 className="font-display font-bold text-[24px] text-[var(--tx-head)] m-0 mb-3">
-          Something went wrong
+          {isChunkError ? "New version available" : "Something went wrong"}
         </h1>
 
         <p className="text-[14px] text-[var(--tx-muted)] leading-[1.6] m-0 mb-6 max-w-md">
-          The application encountered an unexpected error. Sensor data in the hospital database
-          remains completely intact and safe.
+          {isChunkError
+            ? "A newer version of MAMS Hospital was deployed. Reload the page to load the latest dashboard assets."
+            : "The application encountered an unexpected error. Sensor data in the hospital database remains completely intact and safe."}
         </p>
 
         {error?.message && (
@@ -43,11 +62,11 @@ export default function GlobalError({
 
         <Button
           variant="primary"
-          onClick={reset}
+          onClick={handleRecover}
           icon={RefreshCw}
           className="h-10 px-6"
         >
-          Try again
+          {isChunkError ? "Reload latest version" : "Try again"}
         </Button>
       </div>
     </main>

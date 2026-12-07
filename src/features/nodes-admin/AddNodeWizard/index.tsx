@@ -94,6 +94,8 @@ export function AddNodeWizard() {
       const res = await fetch("/api/tanks", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
         body: JSON.stringify(payload),
       });
 
@@ -113,7 +115,10 @@ export function AddNodeWizard() {
 
         if (channels.length > 0) {
           try {
-            const usersRes = await fetch("/api/users");
+            const usersRes = await fetch("/api/users", {
+              credentials: "same-origin",
+              cache: "no-store",
+            });
             if (usersRes.ok) {
               const usersJson = await usersRes.json();
               const userList = (usersJson.users || usersJson.items || usersJson) as { id: number; email: string }[];
@@ -124,6 +129,8 @@ export function AddNodeWizard() {
                   await fetch(`/api/tanks/${tankId}/recipients`, {
                     method: "PUT",
                     headers: { "content-type": "application/json" },
+                    credentials: "same-origin",
+                    cache: "no-store",
                     body: JSON.stringify({ userId: matched.id, channels }),
                   });
                 }
