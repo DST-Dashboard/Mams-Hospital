@@ -9,7 +9,12 @@ export async function sendEmail(message: { to: string; subject: string; text: st
     return false;
   }
 
-  const transport = nodemailer.createTransport(settings.SMTP_URL);
+  const transport = nodemailer.createTransport({
+    url: settings.SMTP_URL,
+    connectionTimeout: 3000,
+    greetingTimeout: 3000,
+    socketTimeout: 4000,
+  });
   try {
     await transport.sendMail({
       from: settings.EMAIL_FROM,

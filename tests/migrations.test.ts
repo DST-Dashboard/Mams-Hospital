@@ -44,6 +44,7 @@ describe("BE-01: Database Migration System (PostgreSQL)", () => {
       "007_manual_reading_user.sql",
       "008_readings_source_default.sql",
       "009_battery_voltage.sql",
+      "010_job_locks.sql",
     ]);
 
     const pool = new Pool({ connectionString: schemaConn, max: 1 });
@@ -72,6 +73,7 @@ describe("BE-01: Database Migration System (PostgreSQL)", () => {
       expect(tables).toContain("ingest_state");
       expect(tables).toContain("ingest_rejects");
       expect(tables).toContain("job_runs");
+      expect(tables).toContain("job_locks");
       expect(tables).toContain("rate_limits");
       expect(tables).toContain("tank_dimensions");
       expect(tables).toContain("password_resets");

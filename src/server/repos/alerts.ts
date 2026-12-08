@@ -182,6 +182,17 @@ export async function getAlert(id: number, asOf = Date.now()): Promise<AlertRow 
   return r ? map(r) : undefined;
 }
 
+export async function listOpenForTank(tankId: number): Promise<AlertRow[]> {
+  const rows = await q<Raw>(
+    `SELECT a.*, t.label as tank_label
+     FROM alerts a
+     LEFT JOIN tanks t ON t.id = a.tank_id
+     WHERE a.tank_id = $1 AND a.resolved_at IS NULL`,
+    [tankId]
+  );
+  return rows.map(map);
+}
+
 export async function findOpen(tankId: number, type: string, asOf = Date.now()): Promise<AlertRow | undefined> {
   await reopenExpiredSnoozes(asOf);
   const r = await q1<Raw>(

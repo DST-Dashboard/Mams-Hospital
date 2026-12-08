@@ -57,9 +57,25 @@ export async function completeDelivery(
   at: number,
   error?: string
 ): Promise<void> {
+  if (sent) {
+    await q(
+      "UPDATE notifications SET status = 'sent', sent_at = $1, error = NULL, next_retry_at = NULL WHERE id = $2",
+      [at, id]
+    );
+    return;
+  }
+
+  // Bounded exponential backoff: 2m, 4m, 8m (capped at attempt_count >= 3 in listPendingRetries)
   await q(
-    "UPDATE notifications SET status = $1, sent_at = $2, error = $3 WHERE id = $4",
-    [sent ? "sent" : "failed", sent ? at : null, error?.slice(0, 500) ?? null, id]
+    `UPDATE notifications
+     SET status = 'failed',
+         sent_at = NULL,
+         error = $1,
+         attempted_at = $2::bigint,
+         attempt_count = attempt_count + 1,
+         next_retry_at = $2::bigint + (120000::bigint * (1::bigint << LEAST(attempt_count, 3)))
+     WHERE id = $3`,
+    [error?.slice(0, 500) ?? null, at, id]
   );
 }
 
@@ -88,8 +104,8 @@ export async function listDeliveries(alertId: number): Promise<Delivery[]> {
   }));
 }
 
-/** Get pending retries (queued or failed with attempt_count < 3) */
-export async function listPendingRetries(limit = 10): Promise<Delivery[]> {
+/** Get pending retries (queued or failed with attempt_count < 3 and retry window reached) */
+export async function listPendingRetries(limit = 10, asOf = Date.now()): Promise<Delivery[]> {
   const rows = await q<{
     id: number;
     channel: string;
@@ -101,10 +117,12 @@ export async function listPendingRetries(limit = 10): Promise<Delivery[]> {
   }>(
     `SELECT id, channel, recipient, status, sent_at, error, attempt_count
      FROM notifications
-     WHERE status IN ('queued', 'failed') AND attempt_count < 3
+     WHERE status IN ('queued', 'failed')
+       AND attempt_count < 3
+       AND (next_retry_at IS NULL OR next_retry_at <= $2)
      ORDER BY id ASC
      LIMIT $1`,
-    [limit]
+    [limit, asOf]
   );
 
   return rows.map((row) => ({

@@ -1,5 +1,6 @@
 import { evaluateRules, MIN, shouldDeferForQuietHours, resolveThresholds } from "@/domain";
 import { now } from "../clock";
+import { logger } from "../logger";
 import * as alerts from "../repos/alerts";
 import * as readings from "../repos/readings";
 import { listTanks, type TankRow } from "../repos/tanks";
@@ -16,12 +17,15 @@ import { listTanks, type TankRow } from "../repos/tanks";
  */
 export async function evaluateTank(
   tank: TankRow,
-  asOf = now()
+  asOf = now(),
+  opts: { skipSnoozeReopen?: boolean } = {}
 ): Promise<{ opened: number; resolved: number }> {
   const out = { opened: 0, resolved: 0 };
   if (!tank.deviceId || tank.status !== "active") return out;
 
-  await alerts.reopenExpiredSnoozes(asOf);
+  if (!opts.skipSnoozeReopen) {
+    await alerts.reopenExpiredSnoozes(asOf);
+  }
 
   const thresholds = resolveThresholds(tank.thresholds);
   const recent = await readings.recent(tank.deviceId, Math.max(12, thresholds.persistence + 6), asOf);
@@ -33,10 +37,11 @@ export async function evaluateTank(
   const results = evaluateRules({ readings: recent, geometry: tank.geometry, th: thresholds, now: asOf })
     .filter((r) => tank.dimsConfirmed || r.type === "NO_DATA");
 
-  const openedAlertIds: number[] = [];
+  const openAlerts = await alerts.listOpenForTank(tank.id);
+  const openByType = new Map(openAlerts.map((a) => [a.type, a]));
 
   for (const r of results) {
-    const existing = await alerts.findOpen(tank.id, r.type, asOf);
+    const existing = openByType.get(r.type);
 
     // If snoozed, do not re-open or notify
     if (existing && existing.state === "snoozed") {
@@ -50,7 +55,7 @@ export async function evaluateTank(
       const last = await alerts.lastOpenedAt(tank.id, r.type);
       if (last != null && asOf - last < thresholds.cooldownMin * MIN) continue;
 
-      const id = await alerts.open({
+      await alerts.open({
         tankId: tank.id,
         type: r.type,
         severity: r.severity,
@@ -61,7 +66,6 @@ export async function evaluateTank(
         triggerDistanceCm: latest?.distanceCm ?? null,
         simulated: tank.simulated,
       });
-      openedAlertIds.push(id);
       out.opened++;
     } else if (r.clear && existing && existing.state !== "resolved") {
       await alerts.resolve(existing.id, asOf, "Automatic recovery: condition cleared");
@@ -73,13 +77,28 @@ export async function evaluateTank(
 }
 
 export async function evaluateAll(asOf = now()): Promise<{ opened: number; resolved: number }> {
+  const startedAt = Date.now();
   const tanks = await listTanks();
+  const activeTanks = tanks.filter((t) => Boolean(t.deviceId) && t.status === "active");
+
+  if (activeTanks.length > 0) {
+    await alerts.reopenExpiredSnoozes(asOf);
+  }
+
   let totalOpened = 0;
   let totalResolved = 0;
-  for (const t of tanks) {
-    const res = await evaluateTank(t, asOf);
+  for (const t of activeTanks) {
+    const res = await evaluateTank(t, asOf, { skipSnoozeReopen: true });
     totalOpened += res.opened;
     totalResolved += res.resolved;
   }
+
+  logger.info("Alert evaluation completed", {
+    tanksEvaluated: activeTanks.length,
+    opened: totalOpened,
+    resolved: totalResolved,
+    durationMs: Date.now() - startedAt,
+  });
+
   return { opened: totalOpened, resolved: totalResolved };
 }

@@ -241,10 +241,20 @@ export async function ingestReadings(body: unknown, sourceIp?: string): Promise<
 
   for (const tank of touched.values()) {
     try {
-      // A real reading arrived: a node that was flagged simulated is now live.
-      await markReal(tank.deviceId!);
-      const fresh = (await getTank(tank.id)) ?? tank;
-      await evaluateTank(fresh, now());
+      let targetTank = tank;
+      if (tank.simulated) {
+        // A real reading arrived: a node that was flagged simulated is now live.
+        await markReal(tank.deviceId!);
+        targetTank = (await getTank(tank.id)) ?? { ...tank, simulated: false };
+      }
+      const evalStart = Date.now();
+      const evalRes = await evaluateTank(targetTank, now());
+      logger.info("Alert evaluation completed", {
+        tankId: targetTank.id,
+        opened: evalRes.opened,
+        resolved: evalRes.resolved,
+        durationMs: Date.now() - evalStart,
+      });
     } catch (err) {
       // The readings are already safely stored; alert evaluation also re-runs on the periodic tick.
       logger.warn("Alert evaluation after ingest failed", {
