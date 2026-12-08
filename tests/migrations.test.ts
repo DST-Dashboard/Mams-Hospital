@@ -43,6 +43,7 @@ describe("BE-01: Database Migration System (PostgreSQL)", () => {
       "006_manual_entry_tank_owners.sql",
       "007_manual_reading_user.sql",
       "008_readings_source_default.sql",
+      "009_battery_voltage.sql",
     ]);
 
     const pool = new Pool({ connectionString: schemaConn, max: 1 });
