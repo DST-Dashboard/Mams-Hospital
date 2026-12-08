@@ -159,7 +159,7 @@ export function EditNodeForm({ open, tank, allTanks, onClose, onSuccess }: EditN
                 <label style={{ display: "block", fontSize: "12px", fontWeight: 600 }}>Device ID</label>
                 <input
                   type="text"
-                  maxLength={16}
+                  maxLength={100}
                   value={formValues.deviceId ?? ""}
                   onChange={(e) => setFormValues({ ...formValues, deviceId: e.target.value.toLowerCase() })}
                   className="field"
