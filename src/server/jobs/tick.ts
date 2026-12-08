@@ -6,6 +6,7 @@ import { listPendingRetries, completeDelivery } from "../repos/notifications";
 import { sendEmail } from "../notify/email";
 import { runSimulatorTick } from "../simulator";
 import { runEscalationTick } from "../services/escalation";
+import { syncFirebaseNode1 } from "../services/firebase-sync";
 
 /**
  * Atomic slot claim pattern safe for connection poolers.
@@ -46,6 +47,18 @@ export async function runTick(opts: { full?: boolean; tankId?: number } = {}): P
     if (tank) {
       await evaluateTank(tank, asOf);
       executed[`tank-${opts.tankId}`] = true;
+    }
+  }
+
+  // 0. Firebase Node1 Sync (every 55 s — syncs only Node1 -> Tank 1)
+  if (opts.full || (await claimJobSlot("firebase-node1", 55_000, asOf))) {
+    try {
+      const synced = await syncFirebaseNode1();
+      await recordJobResult("firebase-node1", true);
+      if (synced.received > 0) executed.firebaseNode1 = true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await recordJobResult("firebase-node1", false, msg);
     }
   }
 

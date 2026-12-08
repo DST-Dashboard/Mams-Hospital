@@ -26,6 +26,15 @@ const Env = z.object({
   // Comma-separate two keys to rotate without downtime. Validated at request time (not here)
   // so a bad value disables ingest instead of taking the whole dashboard down.
   INGEST_API_KEY: z.preprocess((val) => (val === "" ? undefined : val), z.string().optional()),
+
+  // Optional Firebase Realtime Database sync for Node1 (Tank 1)
+  FIREBASE_RTDB_URL: z.preprocess(
+    (val) => (val === "" || val === "disabled" ? undefined : val),
+    z.string().url("FIREBASE_RTDB_URL must be valid URL").optional()
+  ),
+  FIREBASE_AUTH_TOKEN: z.preprocess((val) => (val === "" ? undefined : val), z.string().optional()),
+  FIREBASE_NODE_PATH: z.string().default("Node1"),
+  FIREBASE_TANK_ID: z.coerce.number().int().positive().default(1),
 });
 
 export type EnvConfig = z.infer<typeof Env>;
@@ -41,10 +50,16 @@ export function env(): EnvConfig {
   const defaultCronSecret =
     process.env.NODE_ENV === "production" ? undefined : "dev-cron-secret-dev-cron-secret-32ch";
 
+  const defaultFirebaseUrl =
+    process.env.VERCEL === "1" && process.env.FIREBASE_RTDB_URL === undefined
+      ? "https://waterlevel-240da-default-rtdb.firebaseio.com"
+      : process.env.FIREBASE_RTDB_URL;
+
   const parsed = Env.safeParse({
     ...process.env,
     SESSION_SECRET: process.env.SESSION_SECRET ?? defaultSessionSecret,
     CRON_SECRET: process.env.CRON_SECRET ?? defaultCronSecret,
+    FIREBASE_RTDB_URL: defaultFirebaseUrl,
   });
 
   if (!parsed.success) {
