@@ -25,7 +25,11 @@ export function useApi<T>(key: string | null, opts?: SWRConfiguration): HookResu
   const { data, error, isLoading, isValidating, mutate } = useSWR<T, ApiError>(
     key,
     fetcher,
-    opts
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      ...opts,
+    }
   );
   const isMock = Boolean(data && typeof data === "object" && (data as { __mock?: boolean }).__mock);
   return {
@@ -60,7 +64,11 @@ export function useTanks(params: { deleted?: boolean } = {}, opts?: SWRConfigura
 }
 
 export function useTank(id: number | null | undefined, opts?: SWRConfiguration) {
-  return useApi<TankRow>(id ? `/api/tanks/${id}` : null, opts);
+  return useApi<TankRow>(id ? `/api/tanks/${id}` : null, {
+    refreshInterval: 60_000,
+    dedupingInterval: 10_000,
+    ...opts,
+  });
 }
 
 export interface ReadingsParams {
@@ -77,7 +85,11 @@ export function useReadings(params: ReadingsParams, opts?: SWRConfiguration) {
   const key = shouldFetch
     ? `/api/readings?tankId=${tankId}&from=${from}&to=${to}&res=${res}`
     : null;
-  return useApi<ReadingsResponse>(key, opts);
+  return useApi<ReadingsResponse>(key, {
+    refreshInterval: 60_000,
+    dedupingInterval: 10_000,
+    ...opts,
+  });
 }
 
 export function useAnalytics(
@@ -88,7 +100,11 @@ export function useAnalytics(
 ) {
   const shouldFetch = tankId != null && from > 0 && to > from;
   const key = shouldFetch ? `/api/tanks/${tankId}/analytics?from=${from}&to=${to}` : null;
-  return useApi<AnalyticsResponse>(key, opts);
+  return useApi<AnalyticsResponse>(key, {
+    refreshInterval: 60_000,
+    dedupingInterval: 10_000,
+    ...opts,
+  });
 }
 
 export function useAlerts(params: { state?: "open" | "all" } = {}, opts?: SWRConfiguration) {

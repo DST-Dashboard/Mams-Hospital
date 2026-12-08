@@ -158,6 +158,7 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
     distanceCm: number;
     t: number;
     batteryPct?: number;
+    batteryV?: number;
     gatewayId: string;
   }[] = [];
 
@@ -176,11 +177,16 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
     if (t > currentNow + MAX_FUTURE_MS || t < currentNow - MAX_AGE_MS) continue;
 
     const batteryPct = voltageToBatteryPct(parsed.data.Battery);
+    const batteryV =
+      parsed.data.Battery !== undefined && parsed.data.Battery <= 5
+        ? Number(parsed.data.Battery.toFixed(3))
+        : undefined;
     batch.push({
       tankId,
       distanceCm,
       t,
       ...(batteryPct !== null ? { batteryPct } : {}),
+      ...(batteryV !== undefined ? { batteryV } : {}),
       gatewayId: `firebase-${nodePath.toLowerCase()}`,
     });
 

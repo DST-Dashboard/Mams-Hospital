@@ -27,6 +27,7 @@ export function TankHeroCard({ tank, cardData, className }: TankHeroCardProps) {
         rssi: null,
         snr: null,
         batteryPct: null,
+        batteryV: null,
       },
     }
   );

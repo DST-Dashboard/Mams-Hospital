@@ -55,6 +55,7 @@ export async function buildDashboard(asOf: number = now()) {
           rssi: last?.rssi ?? null,
           snr: last?.snr ?? null,
           batteryPct: last?.batteryPct ?? null,
+          batteryV: last?.batteryV ?? null,
         },
         freshness: freshnessOf(ageMin),
         thresholds: {

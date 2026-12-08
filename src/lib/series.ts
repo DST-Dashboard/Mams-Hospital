@@ -9,6 +9,8 @@ export interface SeriesPoint {
   levelCm?: number | null;
   distanceCm?: number | null;
   volumeL?: number | null;
+  batteryPct?: number | null;
+  batteryV?: number | null;
 }
 
 export interface MinMax {
@@ -63,6 +65,8 @@ export function buildSeries<T extends { t: number; levelPct?: number | null; pct
     const levelCm = typeof curObj.levelCm === "number" ? curObj.levelCm : undefined;
     const distanceCm = typeof curObj.distanceCm === "number" ? curObj.distanceCm : undefined;
     const volumeL = typeof curObj.volumeL === "number" ? curObj.volumeL : undefined;
+    const batteryPct = typeof curObj.batteryPct === "number" ? curObj.batteryPct : undefined;
+    const batteryV = typeof curObj.batteryV === "number" ? curObj.batteryV : undefined;
 
     result.push({
       t: cur.t,
@@ -71,6 +75,8 @@ export function buildSeries<T extends { t: number; levelPct?: number | null; pct
       ...(levelCm !== undefined ? { levelCm } : {}),
       ...(distanceCm !== undefined ? { distanceCm } : {}),
       ...(volumeL !== undefined ? { volumeL } : {}),
+      ...(batteryPct !== undefined ? { batteryPct } : {}),
+      ...(batteryV !== undefined ? { batteryV } : {}),
     });
   }
 

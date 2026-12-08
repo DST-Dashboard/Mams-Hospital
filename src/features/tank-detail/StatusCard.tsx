@@ -111,7 +111,11 @@ export function StatusCard({
             <div className="flex items-center gap-2 mt-0.5">
               <BatteryIcon pct={cur?.batteryPct ?? null} />
               <span className="num font-bold text-[15px] text-[var(--tx-head)]">
-                {cur?.batteryPct != null ? `${cur.batteryPct}%` : "—"}
+                {cur?.batteryV != null
+                  ? `${cur.batteryV.toFixed(3)} V${cur.batteryPct != null ? ` (${cur.batteryPct}%)` : ""}`
+                  : cur?.batteryPct != null
+                  ? `${cur.batteryPct}%`
+                  : "—"}
               </span>
             </div>
           </div>

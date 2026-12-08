@@ -51,8 +51,10 @@ export function DashboardView() {
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
   const weekSectionRef = useRef<HTMLDivElement>(null);
 
-  // Reference timestamp: live server clock or now
+  // Reference timestamp: live server clock or now; quantize chart windows to 1-min boundaries
+  // so 15s dashboard polling never resets SWR keys or flashes skeletons.
   const asOf = dashboard?.asOf ?? Date.now();
+  const windowAsOf = useMemo(() => Math.floor(asOf / 60_000) * 60_000, [asOf]);
   const tanks = dashboard?.tanks ?? [];
 
   // Parse time scope from URL
@@ -79,11 +81,11 @@ export function DashboardView() {
     if (scope.day && scope.day !== "last24h" && /^\d{4}-\d{2}-\d{2}$/.test(scope.day)) {
       return windowForCalendarDay(scope.day, tz);
     }
-    return dayWindow(asOf);
-  }, [scope, asOf, tz]);
+    return dayWindow(windowAsOf);
+  }, [scope, windowAsOf, tz]);
 
   // Always-visible 7-Day Window
-  const weekWin: Win = useMemo(() => weekWindow(asOf), [asOf]);
+  const weekWin: Win = useMemo(() => weekWindow(windowAsOf), [windowAsOf]);
 
   // Fetch Day Raw Readings for all 5 tanks
   const d1 = useReadings({ tankId: 1, from: activeDayWin.from, to: activeDayWin.to, res: "raw" });
@@ -299,7 +301,7 @@ export function DashboardView() {
           )}
         </div>
 
-        <TankGrid tanks={tanks} asOf={asOf} loading={isLoading} />
+        <TankGrid tanks={tanks} asOf={asOf} loading={isLoading && !dashboard} />
       </section>
 
       {/* 5. Control Panel & Time Navigation */}
@@ -333,7 +335,7 @@ export function DashboardView() {
           mode="day"
           series={daySeries}
           win={activeDayWin}
-          isLoading={d1.isLoading || d2.isLoading}
+          isLoading={(d1.isLoading && !d1.data) || (d2.isLoading && !d2.data)}
           error={d1.error || d2.error}
           onRetry={() => {
             d1.mutate();
@@ -353,7 +355,7 @@ export function DashboardView() {
           win={weekWin}
           enableBrush={true}
           onBrushEnd={handleBrushRange}
-          isLoading={w1.isLoading || w2.isLoading}
+          isLoading={(w1.isLoading && !w1.data) || (w2.isLoading && !w2.data)}
           error={w1.error || w2.error}
           onRetry={() => {
             w1.mutate();
@@ -373,7 +375,7 @@ export function DashboardView() {
           calendarDays={days}
           activeDayKey={scope.day}
           onSelectCell={handleSelectHeatmapCell}
-          isLoading={w1.isLoading}
+          isLoading={w1.isLoading && !w1.data}
         />
       </section>
 

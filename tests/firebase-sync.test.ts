@@ -138,6 +138,7 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
         distanceCm: 196,
         t: Date.UTC(2026, 11, 8, 7, 53, 50, 60),
         batteryPct: 100,
+        batteryV: 4.245,
         gatewayId: "firebase-node1",
       },
       {
@@ -145,6 +146,7 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
         distanceCm: 195,
         t: Date.UTC(2026, 11, 8, 7, 54, 50, 540),
         batteryPct: 100,
+        batteryV: 4.244,
         gatewayId: "firebase-node1",
       },
     ]);

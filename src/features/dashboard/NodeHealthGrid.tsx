@@ -58,7 +58,13 @@ export function NodeHealthGrid({ tanks, className }: NodeHealthGridProps) {
                   {/* Battery */}
                   <div className="flex items-center gap-1.5 text-[12px] font-mono font-semibold">
                     <BatteryIcon pct={cur?.batteryPct ?? null} />
-                    <span>{cur?.batteryPct != null ? `${cur.batteryPct}%` : "—"}</span>
+                    <span>
+                      {cur?.batteryV != null
+                        ? `${cur.batteryV.toFixed(3)} V${cur.batteryPct != null ? ` (${cur.batteryPct}%)` : ""}`
+                        : cur?.batteryPct != null
+                        ? `${cur.batteryPct}%`
+                        : "—"}
+                    </span>
                   </div>
 
                   {/* Freshness */}

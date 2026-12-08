@@ -30,6 +30,8 @@ export interface TrendSeries {
     levelCm?: number | null;
     distanceCm?: number | null;
     volumeL?: number | null;
+    batteryPct?: number | null;
+    batteryV?: number | null;
   }[];
 }
 
@@ -107,6 +109,8 @@ export function TrendChart({
           levelPct: p.levelPct !== null ? p.levelPct.toFixed(1) : "",
           levelCm: p.levelCm !== null && p.levelCm !== undefined ? p.levelCm : "",
           volumeL: p.volumeL !== null && p.volumeL !== undefined ? p.volumeL : "",
+          batteryPct: p.batteryPct !== null && p.batteryPct !== undefined ? p.batteryPct : "",
+          batteryV: p.batteryV !== null && p.batteryV !== undefined ? p.batteryV : "",
         });
       }
     }
@@ -119,6 +123,8 @@ export function TrendChart({
       "levelPct",
       "levelCm",
       "volumeL",
+      "batteryPct",
+      "batteryV",
     ]);
   };
 

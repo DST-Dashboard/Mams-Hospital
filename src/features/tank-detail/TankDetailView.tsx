@@ -60,6 +60,7 @@ export function TankDetailView({ id }: TankDetailViewProps) {
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
 
   const asOf = dashboard?.asOf ?? Date.now();
+  const windowAsOf = useMemo(() => Math.floor(asOf / 60_000) * 60_000, [asOf]);
   const cardData = dashboard?.tanks.find((t) => t.id === id);
 
   // Scope state
@@ -86,11 +87,11 @@ export function TankDetailView({ id }: TankDetailViewProps) {
     if (scope.day && scope.day !== "last24h" && /^\d{4}-\d{2}-\d{2}$/.test(scope.day)) {
       return windowForCalendarDay(scope.day, tz);
     }
-    return dayWindow(asOf);
-  }, [scope, asOf, tz]);
+    return dayWindow(windowAsOf);
+  }, [scope, windowAsOf, tz]);
 
   // Week window (7 days)
-  const weekWin: Win = useMemo(() => weekWindow(asOf), [asOf]);
+  const weekWin: Win = useMemo(() => weekWindow(windowAsOf), [windowAsOf]);
 
   // Fetch Day Raw Readings
   const dayReadings = useReadings({
@@ -152,6 +153,8 @@ export function TankDetailView({ id }: TankDetailViewProps) {
       levelPct: p.levelPct,
       volumeL: p.volumeL,
       quality: p.quality || "good",
+      batteryPct: p.batteryPct ?? null,
+      batteryV: p.batteryV ?? null,
     }));
   }, [dayReadings.data]);
 
@@ -181,7 +184,7 @@ export function TankDetailView({ id }: TankDetailViewProps) {
     }
   };
 
-  if (tankLoading) {
+  if (tankLoading && !tank) {
     return (
       <div className="flex flex-col gap-8 pb-12">
         <Skeleton className="w-64 h-10" />
@@ -342,7 +345,7 @@ export function TankDetailView({ id }: TankDetailViewProps) {
           thresholds={tank.thresholds}
           events={dayAnalytics.data?.events}
           height={440}
-          isLoading={dayReadings.isLoading}
+          isLoading={dayReadings.isLoading && !dayReadings.data}
           error={dayReadings.error}
           onRetry={() => dayReadings.mutate()}
         />
@@ -362,7 +365,7 @@ export function TankDetailView({ id }: TankDetailViewProps) {
           height={440}
           enableBrush={true}
           onBrushEnd={handleBrushRange}
-          isLoading={weekReadings.isLoading}
+          isLoading={weekReadings.isLoading && !weekReadings.data}
           error={weekReadings.error}
           onRetry={() => weekReadings.mutate()}
         />

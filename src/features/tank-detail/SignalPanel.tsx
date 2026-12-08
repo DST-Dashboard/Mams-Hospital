@@ -84,7 +84,11 @@ export function SignalPanel({
             <div className="flex items-center gap-2 mt-1">
               <BatteryIcon pct={cur?.batteryPct ?? null} />
               <span className="font-mono font-bold text-[14px] text-[var(--tx-head)]">
-                {cur?.batteryPct != null ? `${cur.batteryPct}%` : "—"}
+                {cur?.batteryV != null
+                  ? `${cur.batteryV.toFixed(3)} V${cur.batteryPct != null ? ` (${cur.batteryPct}%)` : ""}`
+                  : cur?.batteryPct != null
+                  ? `${cur.batteryPct}%`
+                  : "—"}
               </span>
             </div>
           </div>

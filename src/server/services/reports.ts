@@ -109,6 +109,7 @@ export async function readingsExport(from: number, to: number, tankId?: number):
         reading.rssi ?? null,
         reading.snr ?? null,
         reading.batteryPct ?? null,
+        reading.batteryV ?? null,
       ]);
     }
   }
@@ -133,6 +134,7 @@ export async function readingsExport(from: number, to: number, tankId?: number):
       "RSSI",
       "SNR",
       "Battery %",
+      "Battery V",
     ],
     rows,
   };

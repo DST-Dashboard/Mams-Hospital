@@ -43,6 +43,7 @@ const ReadingItem = z
     levelCm: num(0, 5000).optional(),
     t: z.union([z.number(), z.string()]).optional(),
     batteryPct: num(0, 100).nullable().optional(),
+    batteryV: num(0, 20).nullable().optional(),
     rssi: num(-200, 20).nullable().optional(),
     snr: num(-60, 60).nullable().optional(),
     fCnt: num(0, 2_147_483_647).nullable().optional(),
@@ -218,6 +219,7 @@ export async function ingestReadings(body: unknown, sourceIp?: string): Promise<
       rssi: item.rssi != null ? Math.round(item.rssi) : null,
       snr: item.snr ?? null,
       batteryPct: item.batteryPct != null ? Math.round(item.batteryPct) : null,
+      batteryV: item.batteryV != null ? Number(item.batteryV.toFixed(3)) : null,
       gatewayId: item.gatewayId ?? null,
       source: "api",
     });

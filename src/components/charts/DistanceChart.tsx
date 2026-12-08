@@ -15,6 +15,8 @@ export interface DistancePoint {
   t: number;
   distanceCm: number | null;
   quality?: string;
+  batteryPct?: number | null;
+  batteryV?: number | null;
 }
 
 export interface DistanceChartProps {
@@ -46,12 +48,16 @@ export function DistanceChart({
       timestampFormatted: stamp(p.t, tz),
       distanceCm: p.distanceCm !== null ? p.distanceCm : "",
       quality: p.quality || "good",
+      batteryPct: p.batteryPct !== null && p.batteryPct !== undefined ? p.batteryPct : "",
+      batteryV: p.batteryV !== null && p.batteryV !== undefined ? p.batteryV : "",
     }));
     downloadCsv(`mams-sensor-distance-${Date.now()}`, rows, [
       "timestampUtc",
       "timestampFormatted",
       "distanceCm",
       "quality",
+      "batteryPct",
+      "batteryV",
     ]);
   };
 

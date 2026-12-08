@@ -25,6 +25,7 @@ export interface Reading {
   rssi?: number | null;
   snr?: number | null;
   batteryPct?: number | null;
+  batteryV?: number | null;
   source?: string;
   userId?: number | null;
 }

@@ -60,8 +60,21 @@ export const GET = handle(async (req: Request) => {
   const rows = await readings.range(tank.deviceId, from, to);
   const src =
     res === "raw"
-      ? rows.map((r) => ({ t: r.t, distanceCm: r.distanceCm, source: r.source ?? "manual", userId: r.userId }))
-      : rollup(rows, RES_MS[res]).map((b) => ({ t: b.t, distanceCm: b.distanceCm, source: "rollup" }));
+      ? rows.map((r) => ({
+          t: r.t,
+          distanceCm: r.distanceCm,
+          batteryPct: r.batteryPct ?? null,
+          batteryV: r.batteryV ?? null,
+          source: r.source ?? "manual",
+          userId: r.userId,
+        }))
+      : rollup(rows, RES_MS[res]).map((b) => ({
+          t: b.t,
+          distanceCm: b.distanceCm,
+          batteryPct: null,
+          batteryV: null,
+          source: "rollup",
+        }));
   const points = src.map((p) => {
     const d = derive(p.distanceCm, tank.geometry);
     return {
@@ -71,6 +84,8 @@ export const GET = handle(async (req: Request) => {
       levelPct: d.levelPct,
       volumeL: d.volumeL,
       quality: d.quality,
+      batteryPct: p.batteryPct ?? null,
+      batteryV: p.batteryV ?? null,
       source: (p as { source?: string }).source ?? "manual",
       userId: (p as { userId?: number | null }).userId ?? null,
     };
