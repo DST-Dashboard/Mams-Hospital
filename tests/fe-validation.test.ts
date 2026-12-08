@@ -40,6 +40,36 @@ describe("fe-validation", () => {
     });
   });
 
+  describe("validateTankForm deviceId", () => {
+    const baseValues: TankFormValues = {
+      label: "Tank 1 - Emergency Ward",
+      deviceId: "wio-e5-node-01",
+      zone: "",
+      location: "Block A Roof",
+      status: "active",
+      shape: "rectangle",
+      heightCm: 155,
+      widthCm: 480,
+      lengthCm: 670,
+      deadZoneCm: 25,
+      warnPct: 40,
+      critPct: 20,
+      emptyPct: 5,
+      dimsConfirmed: true,
+    };
+
+    it("accepts non-hex device IDs like wio-e5-node-01 and esp32-s3-01", () => {
+      expect(validateTankForm(baseValues).ok).toBe(true);
+      expect(validateTankForm({ ...baseValues, deviceId: "esp32-s3-01" }).ok).toBe(true);
+    });
+
+    it("rejects whitespace in device IDs", () => {
+      const res = validateTankForm({ ...baseValues, deviceId: "esp32 tank 1" });
+      expect(res.ok).toBe(false);
+      expect(res.fieldErrors.deviceId).toBeDefined();
+    });
+  });
+
   describe("dimensions validation", () => {
     it("validates height > 0", () => {
       expect(validateHeight(0)).toBe("Height must be greater than 0 cm.");

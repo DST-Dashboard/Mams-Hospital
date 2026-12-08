@@ -156,7 +156,7 @@ export function EditNodeForm({ open, tank, allTanks, onClose, onSuccess }: EditN
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "12px", fontWeight: 600 }}>Device EUI</label>
+                <label style={{ display: "block", fontSize: "12px", fontWeight: 600 }}>Device ID</label>
                 <input
                   type="text"
                   maxLength={16}

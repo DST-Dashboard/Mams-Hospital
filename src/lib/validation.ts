@@ -25,6 +25,32 @@ export interface ValidationResult {
 }
 
 /**
+ * Device ID validator (supports LoRa 16-hex EUIs as well as Wi-Fi/GSM IDs like `wio-e5-node-01` or `esp32-s3-01`).
+ */
+export function validateDeviceId(
+  deviceId: string | null | undefined,
+  existingTanks?: { deviceId?: string | null; label: string; id?: number }[],
+  currentId?: number
+): string | null {
+  if (!deviceId || !deviceId.trim()) {
+    return null; // deviceId is optional (allowed null for drafts)
+  }
+  const clean = deviceId.trim();
+  if (clean.length > 100 || !/^[a-zA-Z0-9._:-]+$/.test(clean)) {
+    return "Device ID may only contain letters, numbers, '.', '_', ':', and '-' (max 100 chars).";
+  }
+  if (existingTanks) {
+    const conflict = existingTanks.find(
+      (t) => t.deviceId?.toLowerCase() === clean.toLowerCase() && t.id !== currentId
+    );
+    if (conflict) {
+      return `This Device ID is already used by ${conflict.label}.`;
+    }
+  }
+  return null;
+}
+
+/**
  * 16-hex Device EUI validator.
  */
 export function validateDeviceEui(
@@ -194,8 +220,8 @@ export function validateTankForm(
   }
 
   if (values.deviceId) {
-    const euiErr = validateDeviceEui(values.deviceId, existingTanks, currentId);
-    if (euiErr) fieldErrors.deviceId = euiErr;
+    const deviceErr = validateDeviceId(values.deviceId, existingTanks, currentId);
+    if (deviceErr) fieldErrors.deviceId = deviceErr;
   }
 
   const h = typeof values.heightCm === "string" ? parseFloat(values.heightCm) : values.heightCm;
