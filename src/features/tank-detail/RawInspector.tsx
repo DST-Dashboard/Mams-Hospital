@@ -15,19 +15,27 @@ export interface RawReadingItem {
   levelPct: number | null;
   volumeL: number | null;
   quality: string;
+  batteryPct?: number | null;
+  batteryV?: number | null;
   source?: string;
 }
 
 export interface RawInspectorProps {
   points: RawReadingItem[];
   win: Win;
+  defaultOpen?: boolean;
   className?: string;
   onOpenManualEntry?: () => void;
 }
 
-export function RawInspector({ points, win, className, onOpenManualEntry }: RawInspectorProps) {
+export function RawInspector({ points, win, defaultOpen = false, className, onOpenManualEntry }: RawInspectorProps) {
   const tz = useUi((s) => s.tz);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  const [prevDefaultOpen, setPrevDefaultOpen] = useState(defaultOpen);
+  if (defaultOpen && !prevDefaultOpen) {
+    setPrevDefaultOpen(true);
+    setOpen(true);
+  }
   const [page, setPage] = useState(0);
   const pageSize = 25;
 

@@ -150,10 +150,9 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
 
   const candidates = Object.entries(rawData)
     .filter(([key]) => timestampKeyRegex.test(key))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .filter(([key]) => !lastCursor || key > lastCursor);
+    .sort(([a], [b]) => a.localeCompare(b));
 
-  const batch: {
+  const currentBatch: {
     tankId: number;
     distanceCm: number;
     t: number;
@@ -162,6 +161,7 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
     gatewayId: string;
   }[] = [];
 
+  const backfillRows: { t: number; batteryV: number }[] = [];
   let newestKey = lastCursor;
   let newestT: number | null = null;
 
@@ -176,12 +176,20 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
     if (distanceCm === null || t === null) continue;
     if (t > currentNow + MAX_FUTURE_MS || t < currentNow - MAX_AGE_MS) continue;
 
-    const batteryPct = voltageToBatteryPct(parsed.data.Battery);
     const batteryV =
       parsed.data.Battery !== undefined && parsed.data.Battery <= 5
         ? Number(parsed.data.Battery.toFixed(3))
         : undefined;
-    batch.push({
+
+    if (lastCursor && key <= lastCursor) {
+      if (batteryV !== undefined) {
+        backfillRows.push({ t, batteryV });
+      }
+      continue;
+    }
+
+    const batteryPct = voltageToBatteryPct(parsed.data.Battery);
+    currentBatch.push({
       tankId,
       distanceCm,
       t,
@@ -193,6 +201,24 @@ export async function syncFirebaseNode1(fetchImpl: typeof fetch = fetch): Promis
     newestKey = key;
     newestT = t;
   }
+
+  // Safely backfill battery_v on recent existing rows if it was NULL before migration 009
+  if (backfillRows.length > 0) {
+    const devRow = await q1<{ device_id: string | null }>(
+      "SELECT device_id FROM tanks WHERE id = $1",
+      [tankId]
+    );
+    if (devRow?.device_id) {
+      for (const row of backfillRows) {
+        await q(
+          "UPDATE readings SET battery_v = $1 WHERE device_id = $2 AND t = $3 AND battery_v IS NULL",
+          [row.batteryV, devRow.device_id, row.t]
+        );
+      }
+    }
+  }
+
+  const batch = currentBatch;
 
   if (batch.length === 0) {
     return { enabled: true, received: 0, inserted: 0, duplicates: 0, cursor: lastCursor };

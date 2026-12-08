@@ -394,6 +394,7 @@ export function TankDetailView({ id }: TankDetailViewProps) {
         <RawInspector
           points={rawInspectorPoints}
           win={dayWin}
+          defaultOpen={rawInspectorPoints.some((p) => p.distanceCm != null && p.levelPct == null)}
           onOpenManualEntry={me?.role !== "viewer" ? () => setManualEntryOpen(true) : undefined}
         />
       </section>

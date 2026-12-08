@@ -84,9 +84,9 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
     const nowMs = Date.UTC(2026, 11, 8, 8, 0, 0); // 13:30:00 IST
     vi.spyOn(Date, "now").mockReturnValue(nowMs);
 
-    vi.spyOn(db, "q1").mockResolvedValue({
-      backfill_cursor: "2026-12-08_13-22-50-220",
-    });
+    vi.spyOn(db, "q1")
+      .mockResolvedValueOnce({ backfill_cursor: "2026-12-08_13-22-50-220" })
+      .mockResolvedValueOnce({ device_id: "wio-e5-node-01" });
     const qSpy = vi.spyOn(db, "q").mockResolvedValue([]);
     const ingestSpy = vi.spyOn(ingest, "ingestReadings").mockResolvedValue({
       received: 2,
@@ -151,9 +151,14 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
       },
     ]);
 
-    // Cursor updated in ingest_state for firebase:Node1
-    expect(qSpy).toHaveBeenCalledTimes(1);
+    // Backfill battery_v for existing row <= cursor, plus cursor update in ingest_state
+    expect(qSpy).toHaveBeenCalledTimes(2);
     expect(qSpy.mock.calls[0]![1]).toEqual([
+      4.245,
+      "wio-e5-node-01",
+      Date.UTC(2026, 11, 8, 7, 52, 50, 220),
+    ]);
+    expect(qSpy.mock.calls[1]![1]).toEqual([
       "firebase:Node1",
       Date.UTC(2026, 11, 8, 7, 54, 50, 540),
       nowMs,
