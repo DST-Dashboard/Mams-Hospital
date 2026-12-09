@@ -22,6 +22,7 @@ const Q = z.object({
   from: z.coerce.number().optional(),
   to: z.coerce.number().optional(),
   res: z.enum(["auto", "raw", "15m", "1h", "1d"]).default("auto"),
+  latest: z.string().optional(),
   action: z.string().optional(),
 });
 
@@ -53,6 +54,36 @@ export const GET = handle(async (req: Request) => {
   await requireRole("viewer");
   const tank = await getTank(qParams.tankId);
   if (!tank?.deviceId) return fail(404, "Tank not found or has no device");
+
+  if (qParams.latest === "1" || qParams.latest === "true") {
+    const last = await readings.latest(tank.deviceId, qParams.to ?? now());
+    const d = last ? derive(last.distanceCm, tank.geometry) : null;
+    const latestPoint = last && d
+      ? {
+          t: last.t,
+          distanceCm: last.distanceCm,
+          levelCm: d.levelCm,
+          levelPct: d.levelPct,
+          volumeL: d.volumeL,
+          quality: d.quality,
+          batteryPct: last.batteryPct ?? null,
+          batteryV: last.batteryV ?? null,
+          rssi: last.rssi ?? null,
+          snr: last.snr ?? null,
+          source: last.source ?? "manual",
+          userId: last.userId ?? null,
+        }
+      : null;
+
+    return ok({
+      tankId: tank.id,
+      deviceId: tank.deviceId,
+      simulated: tank.simulated,
+      dimsConfirmed: tank.dimsConfirmed,
+      latest: latestPoint,
+    });
+  }
+
   const to = qParams.to ?? now();
   const from = qParams.from ?? to - DAY;
   if (from >= to) return fail(400, "`from` must be before `to`");
