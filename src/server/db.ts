@@ -15,6 +15,8 @@ export function getPool(connectionString?: string): Pool {
     return new Pool({
       connectionString,
       max: process.env.VERCEL ? 3 : 10,
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 10000,
     });
   }
 
@@ -24,6 +26,7 @@ export function getPool(connectionString?: string): Pool {
   const pool = new Pool({
     connectionString: conf.DATABASE_URL,
     max: process.env.VERCEL ? 3 : 10,
+    connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 10000,
   });
 

@@ -4,10 +4,12 @@ import {
   voltageToBatteryPct,
   mmToCm,
   syncFirebaseNode1,
+  FirebaseUpstreamError,
 } from "../src/server/services/firebase-sync";
 import { resetEnvCache } from "../src/server/env";
 import * as db from "../src/server/db";
 import * as ingest from "../src/server/services/ingest";
+import * as lock from "../src/server/jobs/lock";
 
 describe("Firebase Node1 Sync Helpers", () => {
   it("parses DD-MM-YYYY HH:mm:ss.SSS in IST to UTC epoch ms", () => {
@@ -49,7 +51,7 @@ describe("Firebase Node1 Sync Helpers", () => {
   });
 });
 
-describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
+describe("syncFirebaseNode1 unit tests (mocked Firebase & DB)", () => {
   const origEnv = { ...process.env };
 
   beforeEach(() => {
@@ -57,6 +59,7 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
     process.env.SESSION_SECRET = "test-secret-test-secret-test-secret-32-chars";
     process.env.CRON_SECRET = "test-cron-secret-32-characters-long";
     delete process.env.FIREBASE_RTDB_URL;
+    delete process.env.FIREBASE_AUTH_TOKEN;
     resetEnvCache();
   });
 
@@ -77,17 +80,46 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
     });
   });
 
-  it("syncs only new Node1 timestamp entries into tankId 1 and updates cursor", async () => {
+  it("skips execution cleanly when lock is already held", async () => {
+    process.env.FIREBASE_RTDB_URL = "https://waterlevel-240da-default-rtdb.firebaseio.com";
+    resetEnvCache();
+
+    vi.spyOn(lock, "acquireJobLock").mockResolvedValue(null);
+    const mockFetch = vi.fn() as unknown as typeof fetch;
+
+    const res = await syncFirebaseNode1(mockFetch, { retryDelayMs: 0 });
+    expect(res).toEqual({
+      enabled: true,
+      skipped: true,
+      received: 0,
+      inserted: 0,
+      duplicates: 0,
+      cursor: null,
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("syncs only new Node1 timestamp entries, batches battery backfill, and updates cursor", async () => {
     process.env.FIREBASE_RTDB_URL = "https://waterlevel-240da-default-rtdb.firebaseio.com";
     resetEnvCache();
 
     const nowMs = Date.UTC(2026, 11, 8, 8, 0, 0); // 13:30:00 IST
     vi.spyOn(Date, "now").mockReturnValue(nowMs);
 
-    vi.spyOn(db, "q1")
-      .mockResolvedValueOnce({ backfill_cursor: "2026-12-08_13-22-50-220" })
-      .mockResolvedValueOnce({ device_id: "wio-e5-node-01" });
-    const qSpy = vi.spyOn(db, "q").mockResolvedValue([]);
+    const lockHandle = {
+      name: "firebase-sync:Node1",
+      owner: "owner-1",
+      lockedAt: nowMs,
+      expiresAt: nowMs + 20_000,
+    };
+    vi.spyOn(lock, "acquireJobLock").mockResolvedValue(lockHandle);
+    const releaseSpy = vi.spyOn(lock, "releaseJobLock").mockResolvedValue(true);
+
+    vi.spyOn(db, "q1").mockResolvedValueOnce({ backfill_cursor: "2026-12-08_13-22-50-220" });
+    const qSpy = vi
+      .spyOn(db, "q")
+      .mockResolvedValueOnce([{ t: Date.UTC(2026, 11, 8, 7, 52, 50, 220) }])
+      .mockResolvedValueOnce([]);
     const ingestSpy = vi.spyOn(ingest, "ingestReadings").mockResolvedValue({
       received: 2,
       inserted: 2,
@@ -119,7 +151,7 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
       )
     ) as unknown as typeof fetch;
 
-    const res = await syncFirebaseNode1(mockFetch);
+    const res = await syncFirebaseNode1(mockFetch, { retryDelayMs: 0 });
 
     expect(res).toEqual({
       enabled: true,
@@ -127,9 +159,9 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
       inserted: 2,
       duplicates: 0,
       cursor: "2026-12-08_13-24-50-540",
+      backfilled: 1,
     });
 
-    // Only entries newer than cursor (13:23 and 13:24) sent to tankId 1
     expect(ingestSpy).toHaveBeenCalledTimes(1);
     const [batch] = ingestSpy.mock.calls[0]!;
     expect(batch).toEqual([
@@ -151,12 +183,12 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
       },
     ]);
 
-    // Backfill battery_v for existing row <= cursor, plus cursor update in ingest_state
+    // Single batch battery_v backfill + cursor update in ingest_state
     expect(qSpy).toHaveBeenCalledTimes(2);
     expect(qSpy.mock.calls[0]![1]).toEqual([
-      4.245,
-      "wio-e5-node-01",
-      Date.UTC(2026, 11, 8, 7, 52, 50, 220),
+      1,
+      [Date.UTC(2026, 11, 8, 7, 52, 50, 220)],
+      [4.245],
     ]);
     expect(qSpy.mock.calls[1]![1]).toEqual([
       "firebase:Node1",
@@ -165,5 +197,102 @@ describe("syncFirebaseNode1 integration (mocked Firebase & DB)", () => {
       "firebase-node1",
       "2026-12-08_13-24-50-540",
     ]);
+    expect(releaseSpy).toHaveBeenCalledWith(lockHandle);
+  });
+
+  it("retries once on transient 503 error and succeeds", async () => {
+    process.env.FIREBASE_RTDB_URL = "https://waterlevel-240da-default-rtdb.firebaseio.com";
+    resetEnvCache();
+
+    const nowMs = Date.UTC(2026, 11, 8, 8, 0, 0);
+    vi.spyOn(Date, "now").mockReturnValue(nowMs);
+    vi.spyOn(lock, "acquireJobLock").mockResolvedValue({
+      name: "firebase-sync:Node1",
+      owner: "owner-retry",
+      lockedAt: nowMs,
+      expiresAt: nowMs + 20_000,
+    });
+    const releaseSpy = vi.spyOn(lock, "releaseJobLock").mockResolvedValue(true);
+    vi.spyOn(db, "q1").mockResolvedValueOnce({ backfill_cursor: null });
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("Service Unavailable", { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(null), { status: 200 })) as unknown as typeof fetch;
+
+    const res = await syncFirebaseNode1(mockFetch, { retryDelayMs: 0 });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(res.enabled).toBe(true);
+    expect(res.received).toBe(0);
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry on 403 error, redacts auth tokens, and releases lock", async () => {
+    process.env.FIREBASE_RTDB_URL = "https://waterlevel-240da-default-rtdb.firebaseio.com";
+    process.env.FIREBASE_AUTH_TOKEN = "super-secret-firebase-token";
+    resetEnvCache();
+
+    const nowMs = Date.UTC(2026, 11, 8, 8, 0, 0);
+    vi.spyOn(lock, "acquireJobLock").mockResolvedValue({
+      name: "firebase-sync:Node1",
+      owner: "owner-err",
+      lockedAt: nowMs,
+      expiresAt: nowMs + 20_000,
+    });
+    const releaseSpy = vi.spyOn(lock, "releaseJobLock").mockResolvedValue(true);
+    vi.spyOn(db, "q1").mockResolvedValueOnce({ backfill_cursor: null });
+
+    const mockFetch = vi
+      .fn()
+      .mockRejectedValue(
+        new Error("Request to https://x.firebaseio.com/Node1.json?auth=super-secret-firebase-token failed")
+      ) as unknown as typeof fetch;
+
+    let caught: unknown;
+    try {
+      await syncFirebaseNode1(mockFetch, { retryDelayMs: 0 });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(FirebaseUpstreamError);
+    expect((caught as Error).message).not.toContain("super-secret-firebase-token");
+    expect((caught as Error).message).toContain("[REDACTED]");
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not advance cursor when ingestReadings throws and releases lock", async () => {
+    process.env.FIREBASE_RTDB_URL = "https://waterlevel-240da-default-rtdb.firebaseio.com";
+    resetEnvCache();
+
+    const nowMs = Date.UTC(2026, 11, 8, 8, 0, 0);
+    vi.spyOn(Date, "now").mockReturnValue(nowMs);
+    vi.spyOn(lock, "acquireJobLock").mockResolvedValue({
+      name: "firebase-sync:Node1",
+      owner: "owner-fail",
+      lockedAt: nowMs,
+      expiresAt: nowMs + 20_000,
+    });
+    const releaseSpy = vi.spyOn(lock, "releaseJobLock").mockResolvedValue(true);
+    vi.spyOn(db, "q1").mockResolvedValueOnce({ backfill_cursor: null });
+    const qSpy = vi.spyOn(db, "q").mockResolvedValue([]);
+    vi.spyOn(ingest, "ingestReadings").mockRejectedValue(new Error("DB write failure"));
+
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          "2026-12-08_13-24-50-540": {
+            Battery: 4.2,
+            Level: 1900,
+            TimestampIST: "08-12-2026 13:24:50.540",
+          },
+        }),
+        { status: 200 }
+      )
+    ) as unknown as typeof fetch;
+
+    await expect(syncFirebaseNode1(mockFetch, { retryDelayMs: 0 })).rejects.toThrow("DB write failure");
+    expect(qSpy).not.toHaveBeenCalled();
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
   });
 });

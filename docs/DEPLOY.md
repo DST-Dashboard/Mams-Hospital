@@ -106,11 +106,18 @@ All telemetry enters the system directly through the Data module via authorized 
   }
   ```
 - **Opportunistic Ticks**: Every page visit to `/api/dashboard` asynchronously dispatches an opportunistic evaluation tick via `safeAfter()`.
-- **External 1-Minute Pinger (Recommended for 24/7 Alerts)**:
-  To ensure alerts trigger even when no browser tabs are active, configure a free job on [cron-job.org](https://cron-job.org):
-  - URL: `https://<your-vercel-domain>/api/cron/tick`
-  - Schedule: Every 1 minute
-  - Header: `Authorization: Bearer <CRON_SECRET>`
+- **External 1-Minute Pingers (Recommended for 24/7 Telemetry & Alerts)**:
+  To ensure Firebase sync and alerts run reliably within Vercel Hobby execution limits even when no browser tabs are active, configure two jobs on [cron-job.org](https://cron-job.org):
+  1. General background tick (alerts, escalation, notifications, simulator, retention):
+     - URL: `https://<your-vercel-domain>/api/cron/tick`
+     - Method: `GET`
+     - Schedule: Every 1 minute
+     - Header: `Authorization: Bearer <CRON_SECRET>`
+  2. Firebase Node1 synchronization:
+     - URL: `https://<your-vercel-domain>/api/cron/firebase-sync`
+     - Method: `GET`
+     - Schedule: Every 1 minute
+     - Header: `Authorization: Bearer <CRON_SECRET>`
 
 ---
 

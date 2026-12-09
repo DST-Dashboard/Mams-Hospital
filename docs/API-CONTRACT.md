@@ -46,4 +46,5 @@ Source of truth for request/response shapes: **`src/contracts/*.ts`** (zod) and 
 | GET · PATCH · DELETE `/users/:id` | admin | LIVE | `UserUpdateBody` → `UserDTO` | User update / disable ("last admin" protected) |
 | GET `/audit` | admin | LIVE | `?page&pageSize&entity&userId&action&from&to` → `AuditPage` | Append-only audit trail |
 | GET `/system/status` | admin | LIVE | → System health, database size, device statuses | System & hardware operational status |
-| GET `/cron/tick` | public | LIVE | `?full=1` (bearer: `CRON_SECRET`) → `{ok: true, jobs}` | Scheduled background evaluator |
+| GET `/cron/tick` | public | LIVE | `?full=1` (bearer: `CRON_SECRET`) → `{ok: true, executed, durationMs, asOf}` | Scheduled background evaluator (alerts, escalation, notifications, simulator, retention) |
+| GET `/cron/firebase-sync` | public | LIVE | (bearer: `CRON_SECRET`) → `{ok: true, enabled, received, inserted, duplicates, cursor, durationMs, asOf}` | Dedicated Firebase RTDB Node1 synchronization worker |

@@ -72,6 +72,41 @@ export interface InsertReading {
   userId?: number | null;
 }
 
+const INSERT_CHUNK_SIZE = 500;
+const COLS_PER_ROW = 11;
+
+function buildBatchInsert(chunk: InsertReading[], returning: boolean): { sql: string; params: unknown[] } {
+  const placeholders: string[] = [];
+  const params: unknown[] = [];
+
+  for (let i = 0; i < chunk.length; i++) {
+    const r = chunk[i]!;
+    const base = i * COLS_PER_ROW;
+    placeholders.push(
+      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11})`
+    );
+    params.push(
+      r.deviceId,
+      r.t,
+      r.distanceCm,
+      r.fCnt ?? null,
+      r.rssi ?? null,
+      r.snr ?? null,
+      r.batteryPct ?? null,
+      r.batteryV ?? null,
+      r.gatewayId ?? null,
+      r.source ?? "manual",
+      r.userId ?? null
+    );
+  }
+
+  const sql = `INSERT INTO readings (device_id, t, distance_cm, f_cnt, rssi, snr, battery_pct, battery_v, gateway_id, source, user_id)
+     VALUES ${placeholders.join(", ")}
+     ON CONFLICT (device_id, t) DO NOTHING${returning ? " RETURNING device_id, t" : ""}`;
+
+  return { sql, params };
+}
+
 /**
  * Same idempotent insert as `upsertMany`, but reports per row whether it was stored (`true`)
  * or ignored because that device+time already existed (`false`). All rows commit or none do.
@@ -81,26 +116,21 @@ export async function upsertManyWithResults(rows: InsertReading[]): Promise<bool
 
   return await tx(async (client) => {
     const stored: boolean[] = [];
-    for (const r of rows) {
-      const res = await client.query(
-        `INSERT INTO readings (device_id, t, distance_cm, f_cnt, rssi, snr, battery_pct, battery_v, gateway_id, source, user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (device_id, t) DO NOTHING`,
-        [
-          r.deviceId,
-          r.t,
-          r.distanceCm,
-          r.fCnt ?? null,
-          r.rssi ?? null,
-          r.snr ?? null,
-          r.batteryPct ?? null,
-          r.batteryV ?? null,
-          r.gatewayId ?? null,
-          r.source ?? "manual",
-          r.userId ?? null,
-        ]
-      );
-      stored.push((res.rowCount ?? 0) > 0);
+    for (let offset = 0; offset < rows.length; offset += INSERT_CHUNK_SIZE) {
+      const chunk = rows.slice(offset, offset + INSERT_CHUNK_SIZE);
+      const { sql, params } = buildBatchInsert(chunk, true);
+      const res = await client.query<{ device_id: string; t: number }>(sql, params);
+      const insertedKeys = new Set(res.rows.map((row) => `${row.device_id}:${Number(row.t)}`));
+
+      for (const r of chunk) {
+        const key = `${r.deviceId}:${r.t}`;
+        if (insertedKeys.has(key)) {
+          insertedKeys.delete(key);
+          stored.push(true);
+        } else {
+          stored.push(false);
+        }
+      }
     }
     return stored;
   });
@@ -115,25 +145,10 @@ export async function upsertMany(rows: InsertReading[]): Promise<number> {
 
   return await tx(async (client) => {
     let inserted = 0;
-    for (const r of rows) {
-      const res = await client.query(
-        `INSERT INTO readings (device_id, t, distance_cm, f_cnt, rssi, snr, battery_pct, battery_v, gateway_id, source, user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (device_id, t) DO NOTHING`,
-        [
-          r.deviceId,
-          r.t,
-          r.distanceCm,
-          r.fCnt ?? null,
-          r.rssi ?? null,
-          r.snr ?? null,
-          r.batteryPct ?? null,
-          r.batteryV ?? null,
-          r.gatewayId ?? null,
-          r.source ?? "manual",
-          r.userId ?? null,
-        ]
-      );
+    for (let offset = 0; offset < rows.length; offset += INSERT_CHUNK_SIZE) {
+      const chunk = rows.slice(offset, offset + INSERT_CHUNK_SIZE);
+      const { sql, params } = buildBatchInsert(chunk, false);
+      const res = await client.query(sql, params);
       inserted += res.rowCount ?? 0;
     }
     return inserted;
